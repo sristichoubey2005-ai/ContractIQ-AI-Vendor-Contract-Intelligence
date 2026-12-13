@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ContractIQ</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, Arial, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+    .container { max-width: 900px; margin: 0 auto; padding: 24px; }
+    h1 { color: #38bdf8; margin-bottom: 8px; }
+    .sub { color: #94a3b8; margin-bottom: 24px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 20px; margin-bottom: 20px; border: 1px solid #334155; }
+    h2 { font-size: 18px; margin-bottom: 14px; color: #f8fafc; }
+    label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; margin-bottom: 12px;
+      border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0;
+    }
+    button {
+      background: #0ea5e9; color: white; border: none; padding: 10px 18px;
+      border-radius: 8px; cursor: pointer; font-weight: 600;
+    }
+    button:hover { background: #0284c7; }
+    button.secondary { background: #475569; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .row > * { flex: 1; min-width: 140px; }
+    .msg { padding: 10px; border-radius: 8px; margin-top: 10px; font-size: 14px; white-space: pre-wrap; }
+    .ok { background: #064e3b; color: #6ee7b7; }
+    .err { background: #7f1d1d; color: #fca5a5; }
+    .hidden { display: none; }
+    .token-box { font-size: 12px; word-break: break-all; color: #94a3b8; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #334155; }
+    th { color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>ContractIQ</h1>
+    <p class="sub">AI-Powered Vendor Contract Intelligence</p>
+
+    <!-- LOGIN -->
+    <div class="card" id="loginCard">
+      <h2>Login / Register</h2>
+      <div class="row">
+        <div>
+          <label>Name (for register)</label>
+          <input id="name" placeholder="Sristi" />
+        </div>
+        <div>
+          <label>Email</label>
+          <input id="email" value="sristi@contractiq.com" />
+        </div>
+        <div>
+          <label>Password</label>
+          <input id="password" type="password" value="admin123" />
+        </div>
+      </div>
+      <button onclick="register()">Register</button>
+      <button class="secondary" onclick="login()">Login</button>
+      <div id="authMsg" class="msg hidden"></div>
+      <div id="tokenDisplay" class="token-box" style="margin-top:10px"></div>
+    </div>
+
+    <!-- UPLOAD -->
+    <div class="card">
+      <h2>Upload Contract (PDF)</h2>
+      <div class="row">
+        <div>
+          <label>Title</label>
+          <input id="title" value="Sample MSA Contract" />
+        </div>
+        <div>
+          <label>Vendor Name</label>
+          <input id="vendorName" value="ABC Technologies" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Start Date</label>
+          <input id="startDate" type="date" value="2025-01-01" />
+        </div>
+        <div>
+          <label>Expiry Date</label>
+          <input id="expiryDate" type="date" value="2026-12-31" />
+        </div>
+      </div>
+      <label>PDF File</label>
+      <input id="file" type="file" accept=".pdf" />
+      <button onclick="upload()">Upload</button>
+      <div id="uploadMsg" class="msg hidden"></div>
+    </div>
+
+    <!-- LIST -->
+    <div class="card">
+      <h2>Contracts</h2>
+      <button class="secondary" onclick="loadContracts()">Refresh List</button>
+      <div id="listArea" style="margin-top:12px"></div>
+    </div>
+
+    <!-- ASK -->
+    <div class="card">
+      <h2>Ask Question</h2>
+      <div class="row">
+        <div>
+          <label>Contract ID</label>
+          <input id="contractId" type="number" value="1" />
+        </div>
+      </div>
+      <label>Question</label>
+      <textarea id="question" rows="3" placeholder="What is the payment term?"></textarea>
+      <button onclick="ask()">Ask AI</button>
+      <div id="askMsg" class="msg hidden"></div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:8081';
+    let token = localStorage.getItem('token') || '';
+
+    if (token) {
+      document.getElementById('tokenDisplay').innerText = 'Token saved ✓';
+    }
+
+    function headers(json = true) {
+      const h = {};
+      if (json) h['Content-Type'] = 'application/json';
+      if (token) h['Authorization'] = 'Bearer ' + token;
+      return h;
+    }
+
+    function show(id, text, ok) {
+      const el = document.getElementById(id);
+      el.className = 'msg ' + (ok ? 'ok' : 'err');
+      el.innerText = text;
+      el.classList.remove('hidden');
+    }
+
+    async function register() {
+      try {
+        const res = await fetch(API + '/api/auth/register', {
+          method: 'POST',
+          headers: headers(),
+          body: JSON.stringify({
+            name: document.getElementById('name').value,
+            email: document.getElementById('email').value,
+            password: document.getElementById('password').value,
+            role: 'ADMIN',
+            department: 'IT'
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || JSON.stringify(data));
+        token = data.token;
+        localStorage.setItem('token', token);
+        show('authMsg', 'Registered! Token saved.', true);
+        document.getElementById('tokenDisplay').innerText = 'Token: ' + token.slice(0, 40) + '...';
+      } catch (e) {
+        show('authMsg', e.message, false);
+      }
+    }
+
+    async function login() {
+      try {
+        const res = await fetch(API + '/api/auth/login', {
+          method: 'POST',
+          headers: headers(),
+          body: JSON.stringify({
+            email: document.getElementById('email').value,
+            password: document.getElementById('password').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || JSON.stringify(data));
+        token = data.token;
+        localStorage.setItem('token', token);
+        show('authMsg', 'Login success! Token saved.', true);
+        document.getElementById('tokenDisplay').innerText = 'Token: ' + token.slice(0, 40) + '...';
+      } catch (e) {
+        show('authMsg', e.message, false);
+      }
+    }
+
+    async function upload() {
+      const fileInput = document.getElementById('file');
+      if (!fileInput.files.length) {
+        show('uploadMsg', 'Please select a PDF file', false);
+        return;
+      }
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+      fd.append('title', document.getElementById('title').value);
+      fd.append('vendorName', document.getElementById('vendorName').value);
+      fd.append('startDate', document.getElementById('startDate').value);
+      fd.append('expiryDate', document.getElementById('expiryDate').value);
+
+      try {
+        const res = await fetch(API + '/api/contracts/upload', {
+          method: 'POST',
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || JSON.stringify(data));
+        show('uploadMsg', 'Uploaded! Contract ID = ' + data.id, true);
+        document.getElementById('contractId').value = data.id;
+        loadContracts();
+      } catch (e) {
+        show('uploadMsg', e.message, false);
+      }
+    }
+
+    async function loadContracts() {
+      try {
+        const res = await fetch(API + '/api/contracts', { headers: headers(false) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data));
+        if (!Array.isArray(data) || data.length === 0) {
+          document.getElementById('listArea').innerHTML = '<p style="color:#94a3b8">No contracts yet</p>';
+          return;
+        }
+        let html = '<table><tr><th>ID</th><th>Title</th><th>Vendor</th><th>Expiry</th><th>Status</th></tr>';
+        data.forEach(c => {
+          html += `<tr>
+            <td>${c.id}</td>
+            <td>${c.title || '-'}</td>
+            <td>${c.vendor ? c.vendor.name : '-'}</td>
+            <td>${c.expiryDate || '-'}</td>
+            <td>${c.status || '-'}</td>
+          </tr>`;
+        });
+        html += '</table>';
+        document.getElementById('listArea').innerHTML = html;
+      } catch (e) {
+        document.getElementById('listArea').innerHTML = '<p style="color:#fca5a5">' + e.message + '</p>';
+      }
+    }
+
+    async function ask() {
+      try {
+        const res = await fetch(API + '/api/contracts/ask', {
+          method: 'POST',
+          headers: headers(),
+          body: JSON.stringify({
+            contractId: Number(document.getElementById('contractId').value),
+            question: document.getElementById('question').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || JSON.stringify(data));
+        let text = 'Answer:\n' + (data.answer || '-');
+        if (data.sources && data.sources.length) {
+          text += '\n\nSources: ' + data.sources.join(', ');
+        }
+        show('askMsg', text, true);
+      } catch (e) {
+        show('askMsg', e.message, false);
+      }
+    }
+  </script>
+</body>
+</html>
